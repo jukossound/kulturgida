@@ -3,6 +3,8 @@
 Cultural events explorer for the Basque Country. Individual project for *Desarrollo avanzado de
 aplicaciones para la Web de Datos* (University of Deusto, 2026-27).
 
+**Live demo:** <https://kulturgida.spaincentral.cloudapp.azure.com> ([API documentation](https://kulturgida.spaincentral.cloudapp.azure.com/docs))
+
 | Component | Technology | Responsibility | Data store |
 |---|---|---|---|
 | `web` | TypeScript, Vite, Leaflet, nginx | Single-page app: explore, map, event page, agenda, assistant (es / eu / en) | none |
@@ -97,6 +99,12 @@ certificate and publishes web and API under one domain; no other port stays open
 ```bash
 # DOMAIN=your.domain in .env, DNS pointing to the server, ports 80 and 443 open
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+```
+
+The live demo runs this way on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GB of memory). To check it:
+
+```bash
+API_URL=https://your.domain/api/v1 node scripts/smoke-test.mjs
 ```
 
 For login with Google, add `https://your.domain` to the authorised origins.
