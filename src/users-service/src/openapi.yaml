@@ -1,0 +1,178 @@
+openapi: 3.1.0
+info: { title: KulturGida Users service, version: 1.0.0 }
+paths:
+  /auth/config:
+    get:
+      tags: [auth]
+      summary: Configuración pública de acceso
+      responses: { '200': { description: 'Client id de Google, o null si no está activado' } }
+  /auth/register:
+    post:
+      tags: [auth]
+      summary: Crear cuenta
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Register' } } } }
+      responses:
+        '201': { description: Cuenta creada, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '409': { description: El email ya está registrado }
+        '422': { description: Datos no válidos }
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Entrar con email y contraseña
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Login' } } } }
+      responses:
+        '200': { description: Sesión, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '401': { description: Email o contraseña incorrectos }
+  /auth/google:
+    post:
+      tags: [auth]
+      summary: Entrar con Google
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties: { credential: { type: string, description: ID token que entrega el botón de Google } }
+      responses:
+        '200': { description: Sesión, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '401': { description: Credencial no válida }
+        '503': { description: Login con Google sin configurar }
+  /me:
+    get:
+      tags: [me]
+      summary: Mi perfil
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Perfil, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+    patch:
+      tags: [me]
+      summary: Cambiar nombre, idioma o preferencias
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProfileUpdate' } } } }
+      responses:
+        '200': { description: Perfil actualizado, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+    delete:
+      tags: [me]
+      summary: Borrar mi cuenta y todos mis datos
+      security: [{ bearerAuth: [] }]
+      responses: { '204': { description: Borrada } }
+  /me/agenda:
+    get:
+      tags: [me]
+      summary: Eventos guardados
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Lista
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/SavedEvent' } } } }
+  /me/agenda/{eventId}:
+    parameters: [{ name: eventId, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [me]
+      summary: Guardar como favorito o marcar "voy a ir"
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties: { status: { type: string, enum: [favorite, going] } }
+      responses:
+        '200': { description: Guardado, content: { application/json: { schema: { $ref: '#/components/schemas/SavedEvent' } } } }
+        '404': { description: El evento no existe }
+    delete:
+      tags: [me]
+      summary: Quitar de la agenda
+      security: [{ bearerAuth: [] }]
+      responses: { '204': { description: Quitado } }
+  /events/{eventId}/reviews:
+    parameters: [{ name: eventId, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [reviews]
+      summary: Reseñas y nota media
+      responses:
+        '200': { description: Reseñas, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewList' } } } }
+  /events/{eventId}/reviews/mine:
+    parameters: [{ name: eventId, in: path, required: true, schema: { type: string } }]
+    put:
+      tags: [reviews]
+      summary: Crear o cambiar mi reseña
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Reseña, content: { application/json: { schema: { $ref: '#/components/schemas/Review' } } } }
+    delete:
+      tags: [reviews]
+      summary: Borrar mi reseña
+      security: [{ bearerAuth: [] }]
+      responses: { '204': { description: Borrada } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Register:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        displayName: { type: string, maxLength: 60 }
+    Login:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string } }
+    Preferences:
+      type: object
+      properties:
+        categories: { type: array, items: { type: string } }
+        towns: { type: array, items: { type: string } }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+        language: { type: string, enum: [es, eu, en] }
+        preferences: { $ref: '#/components/schemas/Preferences' }
+    ProfileUpdate:
+      type: object
+      properties:
+        displayName: { type: string }
+        language: { type: string, enum: [es, eu, en] }
+        preferences: { $ref: '#/components/schemas/Preferences' }
+    Session:
+      type: object
+      properties: { token: { type: string }, user: { $ref: '#/components/schemas/User' } }
+    SavedEvent:
+      type: object
+      properties:
+        eventId: { type: string }
+        status: { type: string, enum: [favorite, going] }
+        createdAt: { type: string, format: date-time }
+    Review:
+      type: object
+      properties:
+        id: { type: integer }
+        rating: { type: integer }
+        comment: { type: string }
+        author: { type: string }
+        createdAt: { type: string, format: date-time }
+    ReviewList:
+      type: object
+      properties:
+        average: { type: [number, 'null'] }
+        count: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/Review' } }
