@@ -48,6 +48,10 @@ expectStatus('evento inexistente -> 404', await call('GET', '/events/nope/full')
 // --- Usuarios
 const account = { email: `smoke-${randomUUID()}@example.com`, password: randomUUID(), displayName: 'Prueba' };
 const registered = await call('POST', '/auth/register', { body: account });
+if (registered.status === 429) {
+  console.log('El gateway limita los accesos a 20 cada 15 minutos: espera o ejecuta  docker compose restart gateway');
+  process.exit(1);
+}
 expectStatus('registro', registered, 201);
 check('la contraseña no se devuelve', !JSON.stringify(registered.data).toLowerCase().includes('hash'));
 expectStatus('email repetido -> 409', await call('POST', '/auth/register', { body: account }), 409);
