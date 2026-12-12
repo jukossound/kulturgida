@@ -2,9 +2,15 @@
 name: kulturgida
 
 services:
+  web:
+    build: ./web
+    ports: ["5173:80"]
+    depends_on: [gateway]
+    restart: unless-stopped
+
   gateway:
     build: ./gateway
-    ports: ["8080:8080"] # el único puerto visible desde fuera
+    ports: ["8080:8080"] # única puerta a los servicios
     environment:
       JWT_SECRET: ${JWT_SECRET:?copia .env.example a .env y rellénalo}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
