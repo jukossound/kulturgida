@@ -43,6 +43,8 @@ const assistantLimit = limit(10, 1, { keyGenerator: (req) => req.headers['x-user
 
 const app = express();
 app.disable('x-powered-by');
+// Detrás de Caddy, la IP de la persona viene en una cabecera; sin proxy delante no hay que fiarse de ella.
+app.set('trust proxy', config.trustProxy);
 app.use(cors({ origin: config.webOrigin })); // solo nuestra web puede leer respuestas desde un navegador
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));

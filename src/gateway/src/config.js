@@ -4,6 +4,7 @@ export const config = {
   port: Number(process.env.PORT ?? 8080),
   jwtSecret: process.env.JWT_SECRET,
   webOrigin: process.env.WEB_ORIGIN ?? 'http://localhost:5173',
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   services: {
     catalogue: process.env.CATALOGUE_URL ?? 'http://localhost:8000',
     users: process.env.USERS_URL ?? 'http://localhost:3000',
