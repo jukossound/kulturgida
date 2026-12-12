@@ -1,0 +1,66 @@
+# Arranca el sistema completo:  docker compose up --build
+name: kulturgida
+
+services:
+  gateway:
+    build: ./gateway
+    ports: ["8080:8080"] # el único puerto visible desde fuera
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?copia .env.example a .env y rellénalo}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      CATALOGUE_URL: http://catalogue-service:8000
+      USERS_URL: http://users-service:3000
+    depends_on: [catalogue-service, users-service]
+    restart: unless-stopped
+
+  catalogue-service:
+    build: ./catalogue-service
+    environment:
+      MONGO_URL: mongodb://${MONGO_USER:-kulturgida}:${MONGO_PASSWORD:?falta en .env}@mongo:27017
+      INGEST_EVERY_HOURS: ${INGEST_EVERY_HOURS:-6}
+    depends_on:
+      mongo: { condition: service_healthy }
+    restart: unless-stopped
+
+  users-service:
+    build: ./users-service
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-kulturgida}:${POSTGRES_PASSWORD:?falta en .env}@postgres:5432/kulturgida
+      JWT_SECRET: ${JWT_SECRET:?falta en .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      CATALOGUE_URL: http://catalogue-service:8000
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-kulturgida}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?falta en .env}
+    volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kulturgida}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta en .env}
+      POSTGRES_DB: kulturgida
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d kulturgida"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+# Los volúmenes conservan los datos aunque se borren los contenedores.
+volumes:
+  mongo-data:
+  postgres-data:
