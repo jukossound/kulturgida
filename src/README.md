@@ -3,7 +3,7 @@
 Cultural events explorer for the Basque Country. Individual project for *Desarrollo avanzado de
 aplicaciones para la Web de Datos* (University of Deusto, 2026-27).
 
-**Live demo:** <https://kulturgida.spaincentral.cloudapp.azure.com> ([API documentation](https://kulturgida.spaincentral.cloudapp.azure.com/docs))
+**Live demo:** <https://kulturgida.ddns.net> ([API documentation](https://kulturgida.ddns.net/docs))
 
 | Component | Technology | Responsibility | Data store |
 |---|---|---|---|
@@ -51,6 +51,7 @@ and indexes them for semantic search (about 5 minutes more, depending on the CPU
 | `GEMINI_API_KEY` | no | Enables the assistant. Free key: [Google AI Studio](https://aistudio.google.com/apikey) |
 | `LLM_BASE_URL`, `LLM_MODELS` | no | Use another provider with an OpenAI-compatible API; models are tried in order |
 | `DOMAIN` | only in production | Public domain, see [Deployment](#deployment) |
+| `DOMAIN_ALT` | no | Second domain that opens the same site |
 
 Without the optional variables the rest of the application works normally.
 
@@ -101,13 +102,17 @@ certificate and publishes web and API under one domain; no other port stays open
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 ```
 
-The live demo runs this way on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GB of memory). To check it:
+The live demo runs this way on an Azure virtual machine (Ubuntu 24.04, 2 vCPU, 4 GB of memory). Its short name is a
+free No-IP hostname pointing to the server; the name given by Azure, set as `DOMAIN_ALT`, works as a backup:
+<https://kulturgida.spaincentral.cloudapp.azure.com>.
+
+To check a deployment:
 
 ```bash
 API_URL=https://your.domain/api/v1 node scripts/smoke-test.mjs
 ```
 
-For login with Google, add `https://your.domain` to the authorised origins.
+For login with Google, add `https://your.domain` (and the second domain, if any) to the authorised origins.
 
 ## Run one part without Docker
 
