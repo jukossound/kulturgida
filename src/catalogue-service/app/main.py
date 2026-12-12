@@ -7,12 +7,12 @@ from datetime import date
 from typing import Annotated, Literal
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 
 from .config import settings
 from .db import client, create_indexes, db
 from .ingest import ingest_if_stale, run_ingest
-from .models import Counted, EventDetail, EventPage, Venue
+from .models import Counted, EventDetail, EventPage, MapPlace, Venue
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -35,8 +35,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="KulturGida Catalogue service", version="1.0.0", lifespan=lifespan)
 
 
-@app.get("/events", response_model=EventPage, tags=["catalogue"])
-async def list_events(
+def event_filters(
     from_: Annotated[date | None, Query(alias="from", description="Desde; por defecto, hoy")] = None,
     to: Annotated[date | None, Query(description="Hasta")] = None,
     category: Annotated[list[str] | None, Query(description="Slug de categoría; se puede repetir")] = None,
@@ -48,10 +47,8 @@ async def list_events(
     near: Annotated[str | None, Query(pattern=r"^-?\d+(\.\d+)?,-?\d+(\.\d+)?$", description="lat,lon")] = None,
     radius: Annotated[float, Query(gt=0, le=200, description="Radio en km para near")] = 10,
     ids: Annotated[str | None, Query(max_length=5000, description="Ids separados por comas (para la agenda)")] = None,
-    sort: Annotated[Literal["date", "relevance"], Query()] = "date",
-    page: Annotated[int, Query(ge=1)] = 1,
-    limit: Annotated[int, Query(ge=1, le=500)] = 20,
-):
+) -> dict:
+    """Traduce los parámetros de la URL a una consulta de MongoDB. La comparten la lista y el mapa."""
     query: dict = {}
     if ids:
         query["_id"] = {"$in": ids.split(",")}
@@ -78,13 +75,55 @@ async def list_events(
             raise HTTPException(422, "near fuera de rango: usa lat,lon")
         # $centerSphere mide en radianes: km / radio de la Tierra
         query["location"] = {"$geoWithin": {"$centerSphere": [[lon, lat], radius / 6371]}}
+    return query
 
-    order = [("startDate", 1), ("_id", 1)]
-    if q and sort == "relevance":
-        order = [("score", {"$meta": "textScore"})]
+
+Filters = Annotated[dict, Depends(event_filters)]
+
+
+@app.get("/events", response_model=EventPage, tags=["catalogue"])
+async def list_events(
+    query: Filters,
+    sort: Annotated[Literal["date", "relevance"], Query()] = "date",
+    page: Annotated[int, Query(ge=1)] = 1,
+    limit: Annotated[int, Query(ge=1, le=500)] = 20,
+):
+    # Primero lo que empieza hoy o después; las exposiciones que llevan años abiertas, al final.
+    order: dict = {"ongoing": 1, "startDate": 1, "_id": 1}
+    if "$text" in query and sort == "relevance":
+        order = {"score": {"$meta": "textScore"}, "_id": 1}
     total = await db.events.count_documents(query)
-    cursor = db.events.find(query, {"description": 0}).sort(order).skip((page - 1) * limit).limit(limit)
+    cursor = await db.events.aggregate([
+        {"$match": query},
+        {"$project": {"description": 0}},
+        {"$addFields": {"ongoing": {"$lt": ["$startDate", date.today().isoformat()]}}},
+        {"$sort": order},
+        {"$skip": (page - 1) * limit},
+        {"$limit": limit},
+    ])
     return {"total": total, "page": page, "pages": math.ceil(total / limit), "items": await cursor.to_list()}
+
+
+@app.get("/events/map", response_model=list[MapPlace], tags=["catalogue"])
+async def map_places(query: Filters):
+    """Eventos agrupados por punto del mapa: 'Kursaal: 12 eventos' en vez de 12 marcas encimadas."""
+    cursor = await db.events.aggregate([
+        {"$match": {**query, "$and": [{"location": {"$ne": None}}]}},
+        {"$sort": {"startDate": 1, "_id": 1}},
+        {"$group": {
+            "_id": "$location.coordinates",
+            "precision": {"$first": "$locationPrecision"},
+            "venueName": {"$first": "$venueName"},
+            "venueId": {"$first": "$venueId"},
+            "municipality": {"$first": "$municipality"},
+            "count": {"$sum": 1},
+            "events": {"$firstN": {"n": 4, "input": {"id": "$_id", "title": "$title", "startDate": "$startDate"}}},
+        }},
+        {"$project": {"_id": 0, "coordinates": "$_id", "precision": 1, "venueName": 1, "venueId": 1,
+                      "municipality": 1, "count": 1, "events": 1}},
+        {"$sort": {"count": -1}},
+    ])
+    return await cursor.to_list()
 
 
 @app.get("/events/{event_id}", response_model=EventDetail, tags=["catalogue"])
@@ -129,6 +168,14 @@ async def list_towns():
 @app.post("/internal/ingest", include_in_schema=False)
 async def ingest_now():
     return await run_ingest()
+
+
+@app.get("/internal/events", include_in_schema=False)
+async def all_events():
+    """Todos los eventos vigentes con su descripción, para que el asistente construya su índice."""
+    fields = {"title": 1, "description": 1, "category": 1, "municipality": 1, "venueName": 1,
+              "startDate": 1, "endDate": 1, "price.isFree": 1}
+    return await db.events.find({"endDate": {"$gte": date.today().isoformat()}}, fields).to_list()
 
 
 @app.get("/health", include_in_schema=False)

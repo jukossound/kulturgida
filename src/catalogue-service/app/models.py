@@ -63,6 +63,22 @@ class EventPage(BaseModel):
     items: list[EventSummary]
 
 
+class MapEvent(BaseModel):
+    id: str
+    title: Text
+    startDate: str
+
+
+class MapPlace(BaseModel):
+    coordinates: list[float]
+    precision: Literal["venue", "municipality"]
+    venueName: str | None
+    venueId: str | None
+    municipality: Named | None
+    count: int
+    events: list[MapEvent] = Field(description="Los primeros, para la ventanita del mapa")
+
+
 class WikidataFacts(BaseModel):
     description: Text
     image: str | None
