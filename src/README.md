@@ -33,7 +33,7 @@ docker compose up --build
 ```
 
 The first build downloads the embedding model (118 MB). The first start then imports about 3,600 events (2-3 minutes)
-and indexes them for semantic search (a few minutes more, depending on the CPU); everything else works meanwhile.
+and indexes them for semantic search (about 5 minutes more, depending on the CPU); everything else works meanwhile.
 
 - **Web client: http://localhost:5173** (use `localhost`, not `127.0.0.1`: the API only accepts that origin)
 - API: http://localhost:8080/api/v1
