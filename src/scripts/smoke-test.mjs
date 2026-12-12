@@ -109,12 +109,13 @@ if (filters.status === 503) {
   check('frase -> filtros', filters.data.category === 'teatro' && filters.data.town === 'bilbao' && filters.data.free,
     JSON.stringify(filters.data));
   const chat = await call('POST', '/assistant/chat', { token, body: { message: 'Recomiéndame un concierto en Bilbao' } });
-  check('el asistente cita eventos reales', chat.status === 200 && chat.data.events.length > 0,
+  if (chat.status === 503) console.log('AVISO cuota del modelo agotada: se salta la conversación');
+  else check('el asistente cita eventos reales', chat.status === 200 && chat.data.events.length > 0,
     JSON.stringify(chat.data).slice(0, 300));
   const other = (await call('POST', '/auth/register',
     { body: { ...account, email: `smoke-${randomUUID()}@example.com` } })).data.token;
   expectStatus('conversación de otra persona -> 404', await call('POST', '/assistant/chat',
-    { token: other, body: { message: 'hola', conversationId: chat.data.conversationId } }), 404);
+    { token: other, body: { message: 'hola', conversationId: chat.data.conversationId ?? 'ajena' } }), 404);
   await call('DELETE', '/me', { token: other });
 }
 

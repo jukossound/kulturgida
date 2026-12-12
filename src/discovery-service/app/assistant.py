@@ -96,11 +96,14 @@ async def clean_filters(raw: dict) -> dict:
     categories = await clients.get_list("categories")
     if raw.get("category") in {c["slug"] for c in categories}:
         filters["category"] = raw["category"]
-    elif " " not in filters.get("q", " "):
+    if " " not in filters.get("q", " "):
         # "conciertos" es una categoría, no un texto que buscar: se compara el principio de la palabra.
-        start = clients.plain(filters["q"])[:6]
-        if same := [c["slug"] for c in categories if clients.plain(c["es"])[:6] == start]:
-            filters["category"] = same[0]
+        # Si el modelo ya ha elegido categoría bastan 4 letras ("concerts" y "concierto").
+        letters = 4 if "category" in filters else 6
+        start = clients.plain(filters["q"])[:letters]
+        options = [c for c in categories if filters.get("category", c["slug"]) == c["slug"]]
+        if same := [c["slug"] for c in options if clients.plain(c["es"])[:letters] == start]:
+            filters.setdefault("category", same[0])
             del filters["q"]
     if isinstance(raw.get("town"), str):
         town = clients.find_town(raw["town"], await clients.get_list("towns"))
@@ -204,7 +207,9 @@ async def chat(history: list[dict], user_id: str, seen: set[str]) -> str:
         last = step == MAX_ROUNDS - 1
         message = await complete(messages, TOOLS, "none" if last else "auto")
         if not message.tool_calls:
-            return message.content or ""
+            if message.content:
+                return message.content
+            continue  # de vez en cuando el modelo responde vacío: se le vuelve a preguntar
         # Se devuelve el mensaje tal cual: Gemini incluye una firma que hay que conservar.
         messages.append(message.model_dump(exclude_none=True))
         # De una en una y en orden: si pide "guarda esto y enséñame la agenda", leer va después de guardar.
@@ -228,7 +233,7 @@ async def phrase_to_filters(text: str) -> dict:
     categories = ", ".join(f"{c['slug']} ({c['es']})" for c in await clients.get_list("categories"))
     prompt = (f"Convierte la frase en filtros para una agenda cultural de Euskadi. {calendar_text(date.today())} "
               f"Categorías: {categories}. Usa una categoría solo si la frase la nombra o es evidente; "
-              "si ya queda dicho con la categoría ('concerts', 'conciertos'), deja q vacío. Deja vacío lo que no se mencione.")
+              "si ya queda dicho con la categoría ('concerts', 'conciertos' o 'kontzertuak' son category=concierto), deja q vacío. Deja vacío lo que no se mencione.")
     message = await complete([{"role": "system", "content": prompt}, {"role": "user", "content": text}],
                              FILTER_TOOL, "required")
     if not message.tool_calls:

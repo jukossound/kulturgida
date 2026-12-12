@@ -10,7 +10,7 @@ log = logging.getLogger(__name__)
 client = openai.AsyncOpenAI(
     base_url=settings.llm_base_url, api_key=settings.llm_api_key or "sin-clave", timeout=10, max_retries=0)
 
-PAUSE = 120  # segundos que se deja descansar a un modelo que acaba de fallar
+PAUSE = 45  # segundos que se deja descansar a un modelo que acaba de fallar
 _paused_until: dict[str, float] = {}
 
 

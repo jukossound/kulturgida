@@ -36,6 +36,7 @@ def test_clean_filters_drops_invalid_values():
 def test_category_name_is_not_free_text():
     assert asyncio.run(assistant.clean_filters({"q": "Teatros"})) == {"category": "teatro"}
     assert asyncio.run(assistant.clean_filters({"q": "jazz"})) == {"q": "jazz"}
+    assert asyncio.run(assistant.clean_filters({"q": "teatre", "category": "teatro"})) == {"category": "teatro"}
 
 
 def test_calendar_weekend():

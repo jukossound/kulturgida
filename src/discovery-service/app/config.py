@@ -11,9 +11,10 @@ class Settings(BaseSettings):
     open_meteo_url: str = "https://api.open-meteo.com/v1/forecast"
 
     # Cualquier proveedor que hable el "idioma" de la API de OpenAI sirve; por defecto, Gemini.
+    # Cada modelo tiene su propia cuota gratuita (15 peticiones por minuto el primero).
     llm_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     llm_api_key: str = ""
-    llm_models: str = "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.5-flash"
+    llm_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview"
 
 
 settings = Settings()
