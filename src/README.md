@@ -36,6 +36,15 @@ The first start imports about 3,600 events and takes 2-3 minutes; the API answer
 | `MONGO_PASSWORD`, `POSTGRES_PASSWORD` | yes | Database passwords |
 | `GOOGLE_CLIENT_ID` | no | Enables login with Google |
 
+### Login with Google
+
+The OAuth consent screen is in testing mode, so Google only lets registered test users in. The author and the
+lecturer are already registered.
+
+Anyone else can register with email and password. To use your own Google project, create an OAuth client ID of type
+*Web application* with `http://localhost` and `http://localhost:5173` as authorised JavaScript origins, and set it as
+`GOOGLE_CLIENT_ID`. The client secret is not needed.
+
 ## Try the API
 
 ```bash
