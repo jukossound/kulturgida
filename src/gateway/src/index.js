@@ -9,20 +9,21 @@ import { identify, requireLogin } from './auth.js';
 import { config } from './config.js';
 import { mergedOpenApi } from './docs.js';
 
-const limit = (max, minutes) =>
+const limit = (max, minutes, options = {}) =>
   rateLimit({
     limit: max,
     windowMs: minutes * 60_000,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Demasiadas peticiones, espera un poco' },
+    ...options,
   });
 
-const proxyTo = (target) =>
+const proxyTo = (target, seconds = 30) =>
   createProxyMiddleware({
     target,
     changeOrigin: true,
-    proxyTimeout: 30_000,
+    proxyTimeout: seconds * 1000,
     on: {
       error: (error, _req, res) => {
         console.error(`Sin respuesta de ${target}: ${error.message}`);
@@ -35,6 +36,10 @@ const proxyTo = (target) =>
 
 const toCatalogue = proxyTo(config.services.catalogue);
 const toUsers = proxyTo(config.services.users);
+const toDiscovery = proxyTo(config.services.discovery, 90); // el modelo de lenguaje tarda más
+
+// Cada mensaje gasta cuota del modelo: 10 por minuto y persona (no por IP, que se comparte).
+const assistantLimit = limit(10, 1, { keyGenerator: (req) => req.headers['x-user-id'] });
 
 const app = express();
 app.disable('x-powered-by');
@@ -55,7 +60,13 @@ api.use((req, res, next) => {
   const path = req.path;
   if (path.startsWith('/auth/')) return toUsers(req, res, next);
   if (path === '/me' || path.startsWith('/me/')) return requireLogin(req, res, () => toUsers(req, res, next));
+  if (path.startsWith('/assistant/')) {
+    return requireLogin(req, res, () => assistantLimit(req, res, () => toDiscovery(req, res, next)));
+  }
   if (/^\/events\/[^/]+\/reviews(\/|$)/.test(path)) return toUsers(req, res, next);
+  if (/^\/events\/[^/]+\/similar$/.test(path) || path === '/search' || path === '/weather') {
+    return toDiscovery(req, res, next);
+  }
   if (/^\/(events|venues|categories|towns)(\/|$)/.test(path)) return toCatalogue(req, res, next);
   res.status(404).json({ error: 'Ruta no encontrada' });
 });

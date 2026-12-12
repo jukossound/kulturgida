@@ -7,5 +7,6 @@ export const config = {
   services: {
     catalogue: process.env.CATALOGUE_URL ?? 'http://localhost:8000',
     users: process.env.USERS_URL ?? 'http://localhost:3000',
+    discovery: process.env.DISCOVERY_URL ?? 'http://localhost:8002',
   },
 };
