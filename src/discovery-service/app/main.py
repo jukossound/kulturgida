@@ -139,10 +139,11 @@ async def search_by_meaning(
 ) -> dict:
     """Búsqueda por significado. Devuelve los 24 eventos más cercanos a la idea."""
     start = (from_ or date.today()).isoformat()
-    ids = await semantic.search_ids(q, start=start, end=to.isoformat() if to else None,
+    by_place = venue or near  # estos dos filtros solo los sabe aplicar el catálogo: se piden más candidatos
+    ids = await semantic.search_ids(q, limit=280 if by_place else 24, start=start, end=to.isoformat() if to else None,
                                     categories=category, towns=town, free=free)
-    if ids and (venue or near):  # estos dos filtros solo los sabe aplicar el catálogo
-        params = {"ids": ",".join(ids), "limit": 100, "venue": venue, "near": near, "radius": radius}
+    if ids and by_place:
+        params = {"ids": ",".join(ids), "limit": 500, "venue": venue, "near": near, "radius": radius}
         page = await clients.get_events({k: v for k, v in params.items() if v})
         allowed = {e["id"] for e in page["items"]}
         ids = [i for i in ids if i in allowed]
