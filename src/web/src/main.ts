@@ -77,7 +77,7 @@ function drawHeader(active: string) {
         ? h('button', { class: 'ghost', title: session.user.email, onclick: () => session.close() }, t('logout'))
         : h('button', { class: 'gold', onclick: () => openLogin() }, t('login'))),
   );
-  document.getElementById('footer')!.replaceChildren(h('p', {}, t('sources')));
+  document.getElementById('footer')!.replaceChildren(h('p', {}, t('sources'), ' ', h('a', { href: '/privacy.html' }, t('privacy'))));
 }
 
 function changeLanguage(language: Language) {

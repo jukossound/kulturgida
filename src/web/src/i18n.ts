@@ -110,6 +110,7 @@ const texts = {
   errorAi: ['El asistente no está disponible ahora mismo. Prueba en un minuto.', 'Laguntzailea ez dago erabilgarri une honetan. Saiatu minutu bat barru.', 'The assistant is unavailable right now. Try again in a minute.'],
   errorLocation: ['No se ha podido obtener tu ubicación', 'Ezin izan da zure kokapena lortu', 'Could not get your location'],
   retry: ['Reintentar', 'Saiatu berriro', 'Retry'],
+  privacy: ['Privacidad', 'Pribatutasuna', 'Privacy'],
   sources: ['Datos: Kulturklik (Open Data Euskadi), Wikidata y Open-Meteo. Proyecto académico de la Universidad de Deusto.', 'Datuak: Kulturklik (Open Data Euskadi), Wikidata eta Open-Meteo. Deustuko Unibertsitateko proiektu akademikoa.', 'Data: Kulturklik (Open Data Euskadi), Wikidata and Open-Meteo. Academic project, University of Deusto.'],
 } satisfies Record<string, [string, string, string]>;
 
