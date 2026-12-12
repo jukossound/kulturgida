@@ -1,5 +1,5 @@
-# Caddy obtiene y renueva solo el certificado HTTPS del dominio.
-{$DOMAIN} {
+# Caddy obtiene y renueva solo el certificado HTTPS de cada dominio.
+{$DOMAIN} {$DOMAIN_ALT} {
 	encode gzip
 	@api path /api/* /docs* /openapi.json
 	handle @api {

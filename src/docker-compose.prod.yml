@@ -7,6 +7,7 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       DOMAIN: ${DOMAIN:?indica el dominio en .env}
+      DOMAIN_ALT: ${DOMAIN_ALT:-} # segunda dirección, opcional
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data # certificados
