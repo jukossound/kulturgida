@@ -33,6 +33,11 @@ def test_clean_filters_drops_invalid_values():
     assert asyncio.run(assistant.clean_filters(raw)) == {"q": "jazz", "town": "vitoria-gasteiz", "from": "2026-12-20"}
 
 
+def test_category_name_is_not_free_text():
+    assert asyncio.run(assistant.clean_filters({"q": "Teatros"})) == {"category": "teatro"}
+    assert asyncio.run(assistant.clean_filters({"q": "jazz"})) == {"q": "jazz"}
+
+
 def test_calendar_weekend():
     assert "del 2026-12-12 al 2026-12-13" in assistant.calendar_text(date(2026, 12, 12))  # sábado
     assert "del 2026-12-13 al 2026-12-13" in assistant.calendar_text(date(2026, 12, 13))  # domingo
@@ -43,6 +48,7 @@ def test_references_only_accept_seen_events():
     text, ids = assistant.split_references("Ve a **Jazz** [[123]] o a esto [[999]], y Jazz [[123]].", {"123"})
     assert text == "Ve a Jazz o a esto, y Jazz."
     assert ids == ["123"]
+    assert assistant.split_references("* Jazz ([[123]]): bien", {"123"})[0] == "• Jazz: bien"
 
 
 def test_unknown_event_cannot_be_saved(monkeypatch):

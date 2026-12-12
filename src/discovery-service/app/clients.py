@@ -50,7 +50,7 @@ async def get_list(name: str) -> list[dict]:
     return _lists[name][1]
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """'Donostia / San Sebastián' -> 'donostia / san sebastian'"""
     text = unicodedata.normalize("NFD", text.lower())
     return "".join(c for c in text if unicodedata.category(c) != "Mn").strip()
@@ -58,10 +58,10 @@ def _plain(text: str) -> str:
 
 def find_town(name: str, towns: list[dict]) -> str | None:
     """Busca el municipio aunque se escriba a medias o en el otro idioma ('Vitoria', 'Donosti')."""
-    wanted = _plain(name)
+    wanted = plain(name)
     if not wanted:
         return None
-    names = [(town["slug"], _plain(f"{town['slug']}|{town['es'] or ''}|{town['eu'] or ''}")) for town in towns]
+    names = [(town["slug"], plain(f"{town['slug']}|{town['es'] or ''}|{town['eu'] or ''}")) for town in towns]
     exact = [slug for slug, text in names if wanted in text.split("|")]
     return (exact or [slug for slug, text in names if len(wanted) > 3 and wanted in text] or [None])[0]
 

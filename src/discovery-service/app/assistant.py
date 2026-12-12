@@ -15,10 +15,13 @@ from .llm import complete
 
 log = logging.getLogger(__name__)
 MAX_ROUNDS = 5
+# Con las reglas y los eventos en castellano, al modelo se le olvida el idioma si no se le recuerda al final.
+SAME_LANGUAGE = "(Answer in the language of this message: English, euskara or castellano.)"
 REFERENCE = re.compile(r"\s*\[\[\s*([^\[\]]+?)\s*\]\]")
 
 FILTERS = {
-    "q": {"type": "string", "description": "Tema, artista o local en pocas palabras. Sin fechas, municipio ni 'gratis'."},
+    "q": {"type": "string", "description": "Tema, artista o local en pocas palabras. Sin fechas, municipio ni "
+          "'gratis'. Si la persona escribe en inglés, tradúcelo al castellano: los eventos no están en inglés."},
     "category": {"type": "string", "description": "Identificador de categoría de la lista"},
     "town": {"type": "string", "description": "Nombre del municipio"},
     "from": {"type": "string", "description": "Primer día, AAAA-MM-DD"},
@@ -90,8 +93,15 @@ async def clean_filters(raw: dict) -> dict:
     filters: dict = {}
     if isinstance(raw.get("q"), str) and raw["q"].strip():
         filters["q"] = raw["q"].strip()[:200]
-    if raw.get("category") in {c["slug"] for c in await clients.get_list("categories")}:
+    categories = await clients.get_list("categories")
+    if raw.get("category") in {c["slug"] for c in categories}:
         filters["category"] = raw["category"]
+    elif " " not in filters.get("q", " "):
+        # "conciertos" es una categoría, no un texto que buscar: se compara el principio de la palabra.
+        start = clients.plain(filters["q"])[:6]
+        if same := [c["slug"] for c in categories if clients.plain(c["es"])[:6] == start]:
+            filters["category"] = same[0]
+            del filters["q"]
     if isinstance(raw.get("town"), str):
         town = clients.find_town(raw["town"], await clients.get_list("towns"))
         if town:
@@ -180,7 +190,8 @@ async def run_tool(name: str, arguments: dict, user_id: str, seen: set[str]) -> 
 
 async def chat(history: list[dict], user_id: str, seen: set[str]) -> str:
     """Bucle del agente: modelo -> herramientas -> modelo, hasta que responde con texto."""
-    messages = [{"role": "system", "content": await system_prompt(await clients.get_me(user_id))}, *history]
+    messages = [{"role": "system", "content": await system_prompt(await clients.get_me(user_id))},
+                *history[:-1], {**history[-1], "content": f"{history[-1]['content']}\n\n{SAME_LANGUAGE}"}]
 
     async def execute(call) -> dict:
         try:
@@ -206,16 +217,18 @@ async def chat(history: list[dict], user_id: str, seen: set[str]) -> str:
 def split_references(reply: str, seen: set[str]) -> tuple[str, list[str]]:
     """Separa el texto de los [[id]]. Solo cuentan los ids que salieron de una herramienta."""
     ids = [i for i in dict.fromkeys(REFERENCE.findall(reply)) if i in seen]
-    text = REFERENCE.sub("", reply).replace("**", "").strip()
-    return text, ids
+    text = REFERENCE.sub("", reply).replace("**", "")
+    text = re.sub(r"\s*\([\s,;]*\)", "", text)  # "Jazz ([[123]])" dejaría un "()" suelto
+    text = re.sub(r"^[*-]\s+", "• ", text, flags=re.M)
+    return text.strip(), ids
 
 
 async def phrase_to_filters(text: str) -> dict:
     """'teatro gratis en Bilbao este finde' -> filtros de la página de explorar."""
     categories = ", ".join(f"{c['slug']} ({c['es']})" for c in await clients.get_list("categories"))
     prompt = (f"Convierte la frase en filtros para una agenda cultural de Euskadi. {calendar_text(date.today())} "
-              f"Categorías: {categories}. Usa una categoría solo si la frase la nombra o es evidente; si ya "
-              "queda dicho con la categoría, no lo repitas en q. Deja vacío lo que no se mencione.")
+              f"Categorías: {categories}. Usa una categoría solo si la frase la nombra o es evidente; "
+              "si ya queda dicho con la categoría ('concerts', 'conciertos'), deja q vacío. Deja vacío lo que no se mencione.")
     message = await complete([{"role": "system", "content": prompt}, {"role": "user", "content": text}],
                              FILTER_TOOL, "required")
     if not message.tool_calls:
