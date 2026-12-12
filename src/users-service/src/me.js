@@ -1,6 +1,7 @@
 // Todo lo que cuelga de /me: perfil, preferencias y agenda de quien ha iniciado sesión.
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from './config.js';
 import { assertEventExists, HttpError, prisma, publicUser, requireUser } from './shared.js';
 
 const slugs = z.array(z.string().max(100)).max(50);
@@ -30,6 +31,12 @@ me.patch('/', async (req, res) => {
 // RGPD: derecho de supresión. Agenda y reseñas se borran en cascada.
 me.delete('/', async (req, res) => {
   await prisma.user.delete({ where: { id: req.userId } });
+  // Sus charlas con el asistente viven en otro servicio. Si está caído, caducan solas a los 30 días.
+  await fetch(`${config.discoveryUrl}/internal/conversations`, {
+    method: 'DELETE',
+    headers: { 'x-user-id': req.userId },
+    signal: AbortSignal.timeout(3000),
+  }).catch((error) => console.error(`No se han borrado las conversaciones: ${error.message}`));
   res.status(204).end();
 });
 

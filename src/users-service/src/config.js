@@ -11,4 +11,5 @@ export const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '2h',
   googleClientId: process.env.GOOGLE_CLIENT_ID || null,
   catalogueUrl: process.env.CATALOGUE_URL ?? 'http://localhost:8000',
+  discoveryUrl: process.env.DISCOVERY_URL ?? 'http://localhost:8002',
 };
