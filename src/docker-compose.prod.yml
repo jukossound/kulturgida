@@ -1,0 +1,29 @@
+# Añade a docker-compose.yml lo necesario para publicar KulturGida en un servidor con HTTPS:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+# Necesita DOMAIN en .env, con el DNS apuntando al servidor y los puertos 80 y 443 abiertos.
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?indica el dominio en .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificados
+    depends_on: [web, gateway]
+    restart: unless-stopped
+
+  web:
+    build:
+      args:
+        VITE_API_URL: /api/v1 # web y API comparten dominio
+    ports: !reset []
+
+  gateway:
+    ports: !reset [] # solo se llega a través de Caddy
+    environment:
+      WEB_ORIGIN: https://${DOMAIN}
+      TRUST_PROXY: 1
+
+volumes:
+  caddy-data:

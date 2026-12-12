@@ -1,0 +1,11 @@
+# Caddy obtiene y renueva solo el certificado HTTPS del dominio.
+{$DOMAIN} {
+	encode gzip
+	@api path /api/* /docs* /openapi.json
+	handle @api {
+		reverse_proxy gateway:8080
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}
