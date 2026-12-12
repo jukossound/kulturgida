@@ -60,7 +60,7 @@ Without the optional variables the rest of the application works normally.
 Any Google account can log in: the OAuth app is published and only asks for basic data (name and e-mail). Google requires
 a privacy policy for that, served at `/privacy.html`.
 
-Anyone else can register with email and password. To use your own Google project, create an OAuth client ID of type
+Registering with email and password also works. To use your own Google project, create an OAuth client ID of type
 *Web application* with `http://localhost` and `http://localhost:5173` as authorised JavaScript origins, and set it as
 `GOOGLE_CLIENT_ID`. The client secret is not needed.
 
