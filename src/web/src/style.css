@@ -91,6 +91,9 @@ footer { border-top: 1px solid var(--line); padding: 1.1rem clamp(1rem, 3vw, 2.5
 .map-panel { position: sticky; top: 1rem; height: calc(100vh - 2rem); }
 .map { height: 100%; border-radius: var(--radius); border: 1px solid var(--line); isolation: isolate; }
 .map.mini { height: 200px; margin-bottom: .6rem; }
+.legend { background: rgb(255 255 255 / .92); padding: .25rem .6rem; border-radius: 6px; display: flex; align-items: center; gap: .35rem; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: #4a6a8f; border: 1.5px solid var(--navy); margin-left: .3rem; }
+.dot.exact { background: var(--gold); margin-left: 0; }
 .popup { display: grid; gap: .35rem; max-width: 250px; }
 .popup strong { font-size: 1rem; }
 .popup ul { margin: 0; padding-left: 1.1rem; }

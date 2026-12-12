@@ -3,7 +3,7 @@ import { api } from '../api';
 import { eventCard } from '../card';
 import { h, toast } from '../dom';
 import { errorMessage } from '../errors';
-import { isoDate, locale, text } from '../format';
+import { isoDate, monthName, text, weekdayInitials } from '../format';
 import { t } from '../i18n';
 import { downloadIcs } from '../ics';
 import type { View } from '../main';
@@ -73,16 +73,14 @@ function calendar(events: EventSummary[]) {
     const index = month.getMonth();
     const blanks = (month.getDay() + 6) % 7; // la semana empieza en lunes
     const days = new Date(year, index + 1, 0).getDate();
-    const weekday = new Intl.DateTimeFormat(locale(), { weekday: 'narrow' });
     const move = (step: number) => () => { month.setMonth(index + step); draw(); };
     box.replaceChildren(
       h('div', { class: 'title-row' },
         h('button', { class: 'small', 'aria-label': '-1', onclick: move(-1) }, '‹'),
-        h('strong', {}, new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(month)),
+        h('strong', {}, monthName(month)),
         h('button', { class: 'small', 'aria-label': '+1', onclick: move(1) }, '›')),
       h('div', { class: 'grid' },
-        // El 1 de enero de 2024 fue lunes: sirve para sacar las iniciales de los días.
-        Array.from({ length: 7 }, (_, i) => h('span', { class: 'head' }, weekday.format(new Date(2024, 0, 1 + i)))),
+        weekdayInitials().map((name) => h('span', { class: 'head' }, name)),
         Array.from({ length: blanks }, () => h('span')),
         Array.from({ length: days }, (_, i) => {
           const date = isoDate(new Date(year, index, i + 1));

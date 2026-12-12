@@ -23,13 +23,18 @@ export class EventMap {
   private layer = L.layerGroup().addTo(this.map);
   private pendingBounds: L.LatLngBounds | null = null;
 
-  constructor(private onSelect: (place: MapPlace) => void) {}
+  constructor(private onSelect: (place: MapPlace) => void) {
+    const legend = new L.Control({ position: 'bottomleft' });
+    legend.onAdd = () => h('div', { class: 'legend' },
+      h('span', { class: 'dot exact' }), t('exactPlace'), h('span', { class: 'dot' }), t('townCentre'));
+    legend.addTo(this.map);
+  }
 
   show(places: MapPlace[]) {
     this.layer.clearLayers();
     for (const place of places) {
       L.circleMarker(latLng(place.coordinates), {
-        radius: Math.min(6 + Math.sqrt(place.count) * 1.8, 26),
+        radius: Math.min(5 + Math.sqrt(place.count) * 1.4, 22),
         color: '#13203f',
         weight: 1.5,
         fillColor: place.precision === 'venue' ? '#d9a441' : '#4a6a8f',

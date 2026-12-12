@@ -38,6 +38,8 @@ const texts = {
   list: ['Lista', 'Zerrenda', 'List'],
   map: ['Mapa', 'Mapa', 'Map'],
   seeEvents: ['Ver todos', 'Ikusi guztiak', 'See all'],
+  exactPlace: ['Local exacto', 'Toki zehatza', 'Exact venue'],
+  townCentre: ['Centro del municipio', 'Udalerriaren erdigunea', 'Town centre'],
   approximate: ['Ubicación aproximada: centro del municipio', 'Gutxi gorabeherako kokapena: udalerriaren erdigunea', 'Approximate location: town centre'],
   until: ['Hasta el', 'Noiz arte:', 'Until'],
   priceUnknown: ['Precio sin indicar', 'Prezioa zehaztu gabe', 'Price not given'],

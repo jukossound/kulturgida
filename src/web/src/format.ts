@@ -27,10 +27,33 @@ export function weekend(): [string, string] {
 const locales = { es: 'es-ES', eu: 'eu-ES', en: 'en-GB' };
 export const locale = () => locales[getLanguage()];
 
-export function day(iso: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
+// Muchos navegadores no traen las fechas en euskera, así que se escriben aquí.
+const basqueMonths = ['urtarrila', 'otsaila', 'martxoa', 'apirila', 'maiatza', 'ekaina', 'uztaila', 'abuztua', 'iraila', 'urria', 'azaroa', 'abendua'];
+const basqueDays = ['ig', 'al', 'ar', 'az', 'og', 'or', 'lr'];
+
+export function day(iso: string): string {
   const date = new Date(`${iso}T12:00:00`);
-  if (date.getFullYear() !== new Date().getFullYear()) options = { ...options, year: 'numeric' };
-  return new Intl.DateTimeFormat(locale(), options).format(date);
+  const otherYear = date.getFullYear() !== new Date().getFullYear();
+  if (getLanguage() === 'eu') {
+    const month = basqueMonths[date.getMonth()]!.slice(0, 3);
+    return `${basqueDays[date.getDay()]}, ${otherYear ? `${date.getFullYear()} ` : ''}${month} ${date.getDate()}`;
+  }
+  return new Intl.DateTimeFormat(locale(), {
+    weekday: 'short', day: 'numeric', month: 'short', ...(otherYear && { year: 'numeric' }),
+  }).format(date);
+}
+
+export function monthName(date: Date): string {
+  if (getLanguage() === 'eu') return `${date.getFullYear()}ko ${basqueMonths[date.getMonth()]}`;
+  return new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(date);
+}
+
+/** Iniciales de los días, de lunes a domingo. */
+export function weekdayInitials(): string[] {
+  if (getLanguage() === 'eu') return [...basqueDays.slice(1), basqueDays[0]!];
+  // El 1 de enero de 2024 fue lunes.
+  return Array.from({ length: 7 }, (_, i) =>
+    new Intl.DateTimeFormat(locale(), { weekday: 'narrow' }).format(new Date(2024, 0, 1 + i)));
 }
 
 export function when(event: EventSummary): string {
