@@ -84,6 +84,36 @@ const forged = `${unsigned}.${createHmac('sha256', 'otra-clave').update(unsigned
 expectStatus('token firmado con otra clave -> 401', await call('GET', '/me', { token: forged }), 401);
 expectStatus('ruta interna no publicada -> 404', await call('POST', '/internal/ingest'), 404);
 
+// --- Descubrimiento: mapa, tiempo y búsqueda por significado
+const places = (await call('GET', '/events/map?town=bilbao')).data;
+check('mapa agrupado por lugar', places.length > 0 && places.every((p) => p.count >= 1 && p.events.length <= 4));
+const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+const weather = await call('GET', `/weather?lat=43.26&lon=-2.93&date=${tomorrow}`);
+check('tiempo previsto', weather.status === 200 && weather.data.max >= weather.data.min, JSON.stringify(weather.data));
+const meaning = (await call('GET', '/search?q=musika%20klasikoa&town=bilbao')).data;
+check('búsqueda por significado con filtro', meaning.total > 0 &&
+  meaning.items.every((e) => e.municipality.slug === 'bilbao'), JSON.stringify(meaning).slice(0, 200));
+const similar = (await call('GET', `/events/${event.id}/similar`)).data;
+check('eventos parecidos', similar.length > 0 && similar.every((e) => e.id !== event.id));
+
+// --- Asistente
+expectStatus('asistente sin sesión -> 401', await call('POST', '/assistant/chat', { body: { message: 'hola' } }), 401);
+const filters = await call('POST', '/assistant/query', { token, body: { text: 'teatro gratis en Bilbao' } });
+if (filters.status === 503) {
+  console.log('AVISO el modelo de lenguaje no responde: se saltan sus pruebas');
+} else {
+  check('frase -> filtros', filters.data.category === 'teatro' && filters.data.town === 'bilbao' && filters.data.free,
+    JSON.stringify(filters.data));
+  const chat = await call('POST', '/assistant/chat', { token, body: { message: 'Recomiéndame un concierto en Bilbao' } });
+  check('el asistente cita eventos reales', chat.status === 200 && chat.data.events.length > 0,
+    JSON.stringify(chat.data).slice(0, 300));
+  const other = (await call('POST', '/auth/register',
+    { body: { ...account, email: `smoke-${randomUUID()}@example.com` } })).data.token;
+  expectStatus('conversación de otra persona -> 404', await call('POST', '/assistant/chat',
+    { token: other, body: { message: 'hola', conversationId: chat.data.conversationId } }), 404);
+  await call('DELETE', '/me', { token: other });
+}
+
 // --- Limpieza
 expectStatus('borrar cuenta', await call('DELETE', '/me', { token }), 204);
 const after = (await call('GET', `/events/${event.id}/reviews`)).data;
