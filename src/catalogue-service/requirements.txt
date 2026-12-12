@@ -1,0 +1,8 @@
+fastapi==0.168.0
+uvicorn==0.56.0
+pymongo==4.20.3
+httpx==0.29.0
+apscheduler==3.11.3
+pydantic-settings==2.16.4
+beautifulsoup4==4.15.0
+pytest==9.2.0
