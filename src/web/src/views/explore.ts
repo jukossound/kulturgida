@@ -12,7 +12,7 @@ import { session } from '../session';
 import type { Counted, EventPage, MapPlace } from '../types';
 import { withLogin } from './login';
 
-const FILTERS = ['q', 'mode', 'from', 'to', 'category', 'town', 'free', 'venue', 'near'];
+const FILTERS = ['q', 'mode', 'from', 'to', 'category', 'town', 'free', 'venue', 'near', 'radius'];
 
 export function exploreView(initial: URLSearchParams): View {
   let query = clean(initial);
@@ -43,10 +43,9 @@ export function exploreView(initial: URLSearchParams): View {
   const count = h('p', { class: 'count', role: 'status' });
   const list = h('div', { class: 'cards' });
   const more = h('button', { class: 'wide', onclick: () => void load(page + 1) }, t('more'));
-  const map = new EventMap((place: MapPlace) =>
-    set(place.precision === 'venue' && place.venueId
-      ? { venue: place.venueId, town: null }
-      : { town: place.municipality?.slug ?? null, venue: null }));
+  // Se filtra por el punto y no por el local: a veces la fuente escribe el mismo sitio de varias formas.
+  const map = new EventMap(({ coordinates: [lon, lat] }: MapPlace) =>
+    set({ near: `${lat},${lon}`, radius: '0.05', town: null, venue: null }));
 
   const body = h('div', { class: 'explore-body', 'data-show': 'list' });
   const tabs = (['list', 'map'] as const).map((name) =>
@@ -99,13 +98,14 @@ export function exploreView(initial: URLSearchParams): View {
       range(t('anyDate'), null, null), range(t('today'), isoDate(), isoDate()),
       range(t('weekend'), saturday, sunday), range(t('week'), isoDate(), addDays(7)));
 
+    const nearMe = query.has('near') && !query.has('radius'); // con radio es un punto elegido en el mapa
     const preferences = session.user?.preferences;
     const hasPreferences = !!preferences && preferences.categories.length + preferences.towns.length > 0;
     toggles.replaceChildren(
       chip(t('free'), query.get('free') === 'true', () => set({ free: query.get('free') ? null : 'true' })),
-      chip(t('nearMe'), query.has('near'), () => (query.has('near') ? set({ near: null }) : locate())),
+      chip(t('nearMe'), nearMe, () => (nearMe ? set({ near: null }) : locate())),
       ...(hasPreferences
-        ? [chip(t('forMe'), false, () => set({ category: preferences.categories, town: preferences.towns, venue: null }))]
+        ? [chip(t('forMe'), false, () => set({ category: preferences.categories, town: preferences.towns, venue: null, near: null, radius: null }))]
         : []),
       ...([...query.keys()].length ? [h('button', { class: 'link', onclick: () => (location.hash = '#/explore') }, t('clear'))] : []));
   }
@@ -113,7 +113,7 @@ export function exploreView(initial: URLSearchParams): View {
   function locate() {
     navigator.geolocation.getCurrentPosition(
       // Tres decimales (unos 100 m) bastan para buscar cerca y no revelan el portal exacto.
-      ({ coords }) => set({ near: `${coords.latitude.toFixed(3)},${coords.longitude.toFixed(3)}`, town: null, venue: null }),
+      ({ coords }) => set({ near: `${coords.latitude.toFixed(3)},${coords.longitude.toFixed(3)}`, radius: null, town: null, venue: null }),
       () => toast(t('errorLocation')), { timeout: 8000 });
   }
 
