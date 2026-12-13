@@ -103,3 +103,15 @@ def test_get_events_reads_descriptions_of_known_events_only(monkeypatch):
 ])
 def test_language_of(text, language):
     assert assistant.language_of(text) == language
+
+
+@pytest.mark.parametrize("wanted,limit", [(None, 10), (15, 15), (500, 20), (-3, 1), ("muchos", 10)])
+def test_search_limit_is_bounded(monkeypatch, wanted, limit):
+    asked = []
+
+    async def get_events(params):
+        asked.append(params["limit"])
+        return {"total": 0, "items": []}
+    monkeypatch.setattr(clients, "get_events", get_events)
+    asyncio.run(assistant.run_tool("search_events", {"limit": wanted}, "u", set()))
+    assert asked == [limit]

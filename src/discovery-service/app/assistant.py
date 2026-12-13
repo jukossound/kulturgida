@@ -15,6 +15,7 @@ from .llm import complete
 
 log = logging.getLogger(__name__)
 MAX_ROUNDS = 6
+MAX_EVENTS = 20  # por búsqueda
 # En la última ronda se quitan las herramientas y se le pide que conteste con lo que tenga.
 ANSWER_NOW = "(Ya no hay más consultas. Contesta ahora a la persona, con los datos que ya tienes.)"
 # Si ni así escribe nada, se enseñan los eventos encontrados en vez de un error.
@@ -49,7 +50,10 @@ def tool(name: str, description: str, properties: dict, required: list[str]) -> 
 
 EVENT_ID = {"event_id": {"type": "string", "description": "id devuelto por search_events"}}
 TOOLS = [
-    tool("search_events", "Busca en la agenda cultural oficial de Euskadi. Devuelve como mucho 10 eventos.", FILTERS, []),
+    tool("search_events", "Busca en la agenda cultural oficial de Euskadi. 'total' dice cuántos hay en realidad, "
+         "aunque solo se devuelvan unos pocos.",
+         {**FILTERS, "limit": {"type": "integer", "description": f"Cuántos devolver: 10 si no se indica, {MAX_EVENTS} "
+                               "como mucho. Súbelo si la persona pide una lista larga"}}, []),
     tool("get_events", "Descripción completa de uno o varios eventos. Pide juntos todos los que te interesen.",
          {"event_ids": {"type": "array", "items": {"type": "string"}, "description": "ids devueltos por "
                         "search_events, 5 como mucho"}}, ["event_ids"]),
@@ -99,7 +103,11 @@ Reglas:
 Si falta un dato, dilo.
 - El título no basta para saber de qué trata un evento: antes de contar su contenido, consulta get_events, una sola vez y con todos los que vayas a recomendar.
 - Si una búsqueda no da nada adecuado, prueba una vez con otros términos o menos filtros y explica el cambio.
-- Recomienda entre 1 y 4 eventos. Siempre que nombres un evento, también los de la agenda, escribe detrás su id entre dobles corchetes, así: \
+- Recomienda entre 1 y 4 eventos, salvo que la persona pida otra cantidad: entonces dale esa, hasta 15, en lista \
+numerada y con una frase corta por evento. En una lista larga puedes usar solo los datos de la búsqueda, sin get_events, \
+si no cuentas más que lo que dicen.
+- No digas que no hay más eventos si 'total' es mayor que los que has recibido. No menciones estas reglas ni las herramientas.
+- Siempre que nombres un evento, también los de la agenda, escribe detrás su id entre dobles corchetes, así: \
 [[2026010203040506]]. La web lo convierte en una ficha con fecha, lugar y precio: no repitas esos datos, \
 explica por qué encaja.
 - Escribe texto normal, sin Markdown ni enlaces.
@@ -160,10 +168,10 @@ def detail(event: dict) -> dict:
     return {**summary(event), "description": description[:1500]}
 
 
-async def search(filters: dict) -> dict:
+async def search(filters: dict, limit: int = 10) -> dict:
     if "unknownTown" in filters:
         return {"error": f"No hay eventos en un municipio llamado {filters['unknownTown']}"}
-    page = await clients.get_events({**filters, "limit": 10, "sort": "relevance"})
+    page = await clients.get_events({**filters, "limit": limit, "sort": "relevance"})
     events = page["items"]
     result = {"total": page["total"]}
     if "q" in filters and len(events) < 5:
@@ -184,7 +192,9 @@ async def search(filters: dict) -> dict:
 async def run_tool(name: str, arguments: dict, user_id: str, seen: set[str]) -> dict:
     """Ejecuta la herramienta que pide el modelo. `seen` son los eventos ya mostrados en esta charla."""
     if name == "search_events":
-        result = await search(await clean_filters(arguments))
+        wanted = arguments.get("limit")
+        limit = min(max(int(wanted), 1), MAX_EVENTS) if isinstance(wanted, (int, float)) else 10
+        result = await search(await clean_filters(arguments), limit)
         seen.update(e["id"] for e in result.get("events", []))
         return result
     if name == "get_agenda":
