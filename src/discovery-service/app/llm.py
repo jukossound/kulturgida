@@ -18,16 +18,17 @@ class LLMUnavailable(Exception):
     pass
 
 
-async def complete(messages: list[dict], tools: list[dict], tool_choice: str = "auto"):
+async def complete(messages: list[dict], tools: list[dict] | None, tool_choice: str = "auto"):
     if not settings.llm_api_key:
         raise LLMUnavailable("Falta LLM_API_KEY")
     models = [m.strip() for m in settings.llm_models.split(",")]
     # Primero los que funcionan; los que han fallado hace poco, solo como último recurso.
     models.sort(key=lambda m: _paused_until.get(m, 0) > time.monotonic())
+    options = {"tools": tools, "tool_choice": tool_choice} if tools else {}
     for model in models:
         try:
             response = await client.chat.completions.create(
-                model=model, messages=messages, tools=tools, tool_choice=tool_choice)
+                model=model, messages=messages, **options)
             if response.choices:
                 return response.choices[0].message
             log.warning("%s ha respondido vacío", model)

@@ -1,6 +1,7 @@
 """Pruebas de lo que decide nuestro código, sin llamar al modelo de lenguaje."""
 import asyncio
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -58,3 +59,47 @@ def test_unknown_event_cannot_be_saved(monkeypatch):
     monkeypatch.setattr(clients, "save_to_agenda", fail)
     result = asyncio.run(assistant.run_tool("save_to_agenda", {"event_id": "999", "status": "going"}, "u", {"123"}))
     assert "error" in result
+
+
+def test_model_that_never_answers_still_shows_events(monkeypatch):
+    """El modelo solo pide herramientas, también en la última ronda: la persona ve los eventos, no un error."""
+    call = SimpleNamespace(id="1", function=SimpleNamespace(name="search_events", arguments="{}"))
+    message = SimpleNamespace(content=None, tool_calls=[call], model_dump=lambda **_: {"role": "assistant"})
+    offered = []
+
+    async def complete(messages, tools, *_):
+        offered.append(tools)
+        return message
+
+    async def run_tool(name, arguments, user_id, seen):
+        return {"events": [{"id": "123"}, {"id": "456"}]}
+
+    async def get_me(_):
+        return {"language": "en"}
+
+    monkeypatch.setattr(assistant, "complete", complete)
+    monkeypatch.setattr(assistant, "run_tool", run_tool)
+    monkeypatch.setattr(clients, "get_me", get_me)
+    reply = asyncio.run(assistant.chat([{"role": "user", "content": "plans for today"}], "u", set()))
+    assert reply.startswith("This is what I have found:") and "[[123]]" in reply
+    assert len(offered) == assistant.MAX_ROUNDS and offered[-1] is None  # en la última no se ofrecen herramientas
+
+
+def test_get_events_reads_descriptions_of_known_events_only(monkeypatch):
+    async def get_event(event_id):
+        return {"id": event_id, "title": {"es": "Jazz", "eu": None}, "category": {"slug": "concierto"},
+                "startDate": "2026-12-13", "endDate": "2026-12-13", "schedule": None, "venueName": None,
+                "price": {"isFree": True, "text": None}, "municipality": None,
+                "description": {"es": "Un trío", "eu": None}}
+    monkeypatch.setattr(clients, "get_event", get_event)
+    result = asyncio.run(assistant.run_tool("get_events", {"event_ids": ["123", "999"]}, "u", {"123"}))
+    assert [(e["id"], e["description"]) for e in result["events"]] == [("123", "Un trío")]
+    assert "error" in asyncio.run(assistant.run_tool("get_events", {"event_ids": ["999"]}, "u", {"123"}))
+
+
+@pytest.mark.parametrize("text,language", [
+    ("¿Qué puedo hacer hoy?", "es"), ("¿Qué hay hoy en Euskadi?", "es"), ("Zer egin dezaket gaur?", "eu"),
+    ("What can I do today?", "en"), ("Free concerts in Bilbao this weekend", "en"), ("jazz Bilbao", None),
+])
+def test_language_of(text, language):
+    assert assistant.language_of(text) == language

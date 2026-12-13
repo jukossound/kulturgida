@@ -14,9 +14,21 @@ from . import clients, semantic
 from .llm import complete
 
 log = logging.getLogger(__name__)
-MAX_ROUNDS = 5
-# Con las reglas y los eventos en castellano, al modelo se le olvida el idioma si no se le recuerda al final.
-SAME_LANGUAGE = "(Answer in the language of this message: English, euskara or castellano.)"
+MAX_ROUNDS = 6
+# En la última ronda se quitan las herramientas y se le pide que conteste con lo que tenga.
+ANSWER_NOW = "(Ya no hay más consultas. Contesta ahora a la persona, con los datos que ya tienes.)"
+# Si ni así escribe nada, se enseñan los eventos encontrados en vez de un error.
+FOUND = {"es": "Esto es lo que he encontrado:", "eu": "Hau da aurkitu dudana:", "en": "This is what I have found:"}
+# Con las reglas y los eventos en castellano, al modelo se le olvida el idioma. Lo reconocemos nosotros por
+# las palabras más corrientes y se lo decimos al final de la pregunta.
+COMMON_WORDS = {
+    "es": "el la los las un una de del que qué en y hay hoy para por con mi me puedo quiero este esta cuál dónde hola gracias",
+    "eu": "zer zein non nola noiz gaur bihar eta da dago daude dut nahi dezaket egin bat asteburu asteburuan ditut kaixo mesedez eskerrik",
+    "en": "the what which where when is are can do to in for and my me this today tomorrow i any some with hello please thanks",
+}
+ANSWER_IN = {"es": "(Contesta en castellano.)", "eu": "(Erantzun euskaraz, beti.)",
+             "en": "(Answer only in English, even though the events are in Spanish.)",
+             None: "(Answer in the language of this message: castellano, euskara or English.)"}
 REFERENCE = re.compile(r"\s*\[\[\s*([^\[\]]+?)\s*\]\]")
 
 FILTERS = {
@@ -38,7 +50,9 @@ def tool(name: str, description: str, properties: dict, required: list[str]) -> 
 EVENT_ID = {"event_id": {"type": "string", "description": "id devuelto por search_events"}}
 TOOLS = [
     tool("search_events", "Busca en la agenda cultural oficial de Euskadi. Devuelve como mucho 10 eventos.", FILTERS, []),
-    tool("get_event", "Descripción completa de un evento.", EVENT_ID, ["event_id"]),
+    tool("get_events", "Descripción completa de uno o varios eventos. Pide juntos todos los que te interesen.",
+         {"event_ids": {"type": "array", "items": {"type": "string"}, "description": "ids devueltos por "
+                        "search_events, 5 como mucho"}}, ["event_ids"]),
     tool("get_weather", "Previsión del tiempo en el lugar de un evento (hasta 15 días). Para un municipio, "
          "usa cualquier evento de ese municipio.",
          {**EVENT_ID, "date": {"type": "string", "description": "AAAA-MM-DD"}}, ["event_id", "date"]),
@@ -48,6 +62,14 @@ TOOLS = [
     tool("remove_from_agenda", "Quita un evento de la agenda. Solo si la persona lo pide.", EVENT_ID, ["event_id"]),
 ]
 FILTER_TOOL = [tool("set_filters", "Aplica los filtros que expresa la frase.", FILTERS, [])]
+
+
+def language_of(text: str) -> str | None:
+    """Idioma de un mensaje, o None si no está claro ("jazz Bilbao")."""
+    words = re.findall(r"\w+", text.lower())
+    points = {lang: sum(w in common.split() for w in words) for lang, common in COMMON_WORDS.items()}
+    best, second = sorted(points, key=points.get, reverse=True)[:2]
+    return best if points[best] > points[second] else None
 
 
 def calendar_text(today: date) -> str:
@@ -75,7 +97,7 @@ Reglas:
 - Contesta en el idioma del último mensaje (euskera, castellano o inglés), con cercanía y brevedad.
 - Habla solo de eventos que te hayan dado las herramientas. Nunca inventes eventos, fechas, precios ni horarios. \
 Si falta un dato, dilo.
-- El título no basta para saber de qué trata un evento: antes de contar su contenido, consulta get_event.
+- El título no basta para saber de qué trata un evento: antes de contar su contenido, consulta get_events, una sola vez y con todos los que vayas a recomendar.
 - Si una búsqueda no da nada adecuado, prueba una vez con otros términos o menos filtros y explica el cambio.
 - Recomienda entre 1 y 4 eventos. Siempre que nombres un evento, también los de la agenda, escribe detrás su id entre dobles corchetes, así: \
 [[2026010203040506]]. La web lo convierte en una ficha con fecha, lugar y precio: no repitas esos datos, \
@@ -133,6 +155,11 @@ def summary(event: dict) -> dict:
     }
 
 
+def detail(event: dict) -> dict:
+    description = event["description"]["es"] or event["description"]["eu"] or ""
+    return {**summary(event), "description": description[:1500]}
+
+
 async def search(filters: dict) -> dict:
     if "unknownTown" in filters:
         return {"error": f"No hay eventos en un municipio llamado {filters['unknownTown']}"}
@@ -166,6 +193,12 @@ async def run_tool(name: str, arguments: dict, user_id: str, seen: set[str]) -> 
         seen.update(e["id"] for e in events)
         return {"events": [{**summary(e), "status": saved[e["id"]]} for e in events]}
 
+    if name == "get_events":
+        ids = [i for i in map(str, arguments.get("event_ids") or []) if i in seen]
+        # Una a una, porque la descripción solo viene en la ficha completa, no en los listados.
+        events = [e for i in ids[:5] if (e := await clients.get_event(i))]
+        return {"events": [detail(e) for e in events]} if events else {"error": "Ids desconocidos: busca primero"}
+
     event_id = str(arguments.get("event_id", ""))
     if event_id not in seen:  # un id inventado, o sacado del texto de un evento, no pasa de aquí
         return {"error": "Id desconocido: busca primero con search_events"}
@@ -179,9 +212,6 @@ async def run_tool(name: str, arguments: dict, user_id: str, seen: set[str]) -> 
     event = await clients.get_event(event_id)
     if not event:
         return {"error": "Ese evento ya no está en la agenda"}
-    if name == "get_event":
-        description = event["description"]["es"] or event["description"]["eu"] or ""
-        return {**summary(event), "description": description[:1500]}
     if name == "get_weather":
         if not event["location"]:
             return {"error": "El evento no tiene ubicación"}
@@ -193,8 +223,12 @@ async def run_tool(name: str, arguments: dict, user_id: str, seen: set[str]) -> 
 
 async def chat(history: list[dict], user_id: str, seen: set[str]) -> str:
     """Bucle del agente: modelo -> herramientas -> modelo, hasta que responde con texto."""
-    messages = [{"role": "system", "content": await system_prompt(await clients.get_me(user_id))},
-                *history[:-1], {**history[-1], "content": f"{history[-1]['content']}\n\n{SAME_LANGUAGE}"}]
+    me = await clients.get_me(user_id)
+    question = history[-1]["content"]
+    language = language_of(question)
+    found: list[str] = []  # eventos de esta pregunta, por si hay que enseñarlos sin más
+    messages = [{"role": "system", "content": await system_prompt(me)},
+                *history[:-1], {**history[-1], "content": f"{question}\n\n{ANSWER_IN[language]}"}]
 
     async def execute(call) -> dict:
         try:
@@ -205,8 +239,10 @@ async def chat(history: list[dict], user_id: str, seen: set[str]) -> str:
 
     for step in range(MAX_ROUNDS):
         last = step == MAX_ROUNDS - 1
-        message = await complete(messages, TOOLS, "none" if last else "auto")
-        if not message.tool_calls:
+        if last:
+            messages.append({"role": "user", "content": f"{ANSWER_NOW} {ANSWER_IN[language]}"})
+        message = await complete(messages, None if last else TOOLS)
+        if last or not message.tool_calls:
             if message.content:
                 return message.content
             continue  # de vez en cuando el modelo responde vacío: se le vuelve a preguntar
@@ -215,8 +251,14 @@ async def chat(history: list[dict], user_id: str, seen: set[str]) -> str:
         # De una en una y en orden: si pide "guarda esto y enséñame la agenda", leer va después de guardar.
         for call in message.tool_calls:
             result = await execute(call)
+            found += [e["id"] for e in result.get("events", [])]
             messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
-    return ""
+    log.warning("El modelo no ha escrito respuesta tras %s rondas", MAX_ROUNDS)
+    if not found:
+        return ""
+    # Los últimos consultados son los que más le interesaban.
+    ids = list(dict.fromkeys(reversed(found)))[:4]
+    return FOUND.get(language or me.get("language"), FOUND["es"]) + "".join(f" [[{i}]]" for i in ids)
 
 
 def split_references(reply: str, seen: set[str]) -> tuple[str, list[str]]:
